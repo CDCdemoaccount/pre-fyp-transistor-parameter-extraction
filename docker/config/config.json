@@ -1,0 +1,14 @@
+{
+    "general":{
+        "VDS_VALUES":["0.1V", "1.0V"],
+        "CURVE_NAMES":["Id", "log10_Id", "dId_dVgs", "dlog10Id_dVgs"],
+        "N_POINTS":40,
+        "CURRENT_FLOOR":1.0e-15,
+        "LABELS":["mobility","chi0","DOSpeak","DonorConc","DonorEmid","DonorEsig","bandtailconc","bandtailwidth"],
+        "LOG_LABELS":["DOSpeak", "DonorConc", "bandtailconc"],
+        "TEST_ID_PREFIX":"TEST_",
+        "VOLTAGE_CURVE_PATH": "default_voltage_curve.npy",
+        "MODEL": "student_distilled.onnx"
+    }
+
+}

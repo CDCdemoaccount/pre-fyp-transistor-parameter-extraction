@@ -1,0 +1,51 @@
+{
+    "general":{
+        "VDS_VALUES":["0.1V", "1.0V"],
+        "CURVE_NAMES":["Id", "log10_Id", "dId_dVgs", "dlog10Id_dVgs"],
+        "N_POINTS":40,
+        "CURRENT_FLOOR":1.0e-15,
+        "LABELS":["mobility","chi0","DOSpeak","DonorConc","DonorEmid","DonorEsig","bandtailconc","bandtailwidth"],
+        "LOG_LABELS":["DOSpeak", "DonorConc", "bandtailconc"],
+        "TEST_ID_PREFIX":"TEST_"
+    },
+    "model_training":{
+        "VALIDATION_FRACTION":0.1,
+        "RANDOM_SEED":42,
+        "TRAINING_BATCH_SIZE":512,
+        "TRAINING_EPOCHS":300,
+        "LEARNING_RATE":1.0e-3,
+        "EARLY_STOPPING_PATIENCE":15
+    },
+    "parameter_display":{
+    "mobility": ["Mobility (cm^2 V^-1 s^-1)", 1.0, 0.0],
+    "chi0": ["Schottky barrier height (meV)", 1000.0, -4.5],
+    "DOSpeak": ["Effective density of states (x 10^13 cm^-2)", 6.0e-21, 0.0],
+    "DonorConc": ["Peak donor density (x 10^13 cm^-2 eV^-1)", 1.0e-13, 0.0],
+    "DonorEmid": ["Donor energy mid (meV below conduction band edge)", 1000.0, 0.0],
+    "DonorEsig": ["Donor energy width (meV)", 1000.0, 0.0],
+    "bandtailconc": ["Peak acceptor band tail density (x 10^13 cm^-2 eV^-1)", 6.0e-21, 0.0],
+    "bandtailwidth": ["Acceptor band tail energy width (meV)", 1000.0, 0.0]
+    },
+    "model_default_architecture":{
+        "Conv1D":{"input":512,"kernel_size":8,"activation":"silu"},
+        "Dense1":{"input":128,"activation":"silu"},
+        "GRU":{"input":512,"dropout":0.3},
+        "Dense2":{"input":128,"activation":"silu"},
+        "output":{"activation":"linear"}
+    },
+    "model_callbacks":{
+        "early_stopping":{"monitor":"val_loss","patience":9,"restore_best_weights":true},
+        "reduce_lr":{"monitor":"val_loss","factor":0.5,"patience":6,"min_lr":1.0e-6}
+    },
+    "distillation_training":{
+        "epochs":200,
+        "teacher_weight":0.9
+    },
+    "distillation_model_architecture":{
+        "Conv1D":{"input":48,"kernel_size":3,"activation":"silu"},
+        "Dense1":{"input":32,"activation":"silu"},
+        "GRU":{"input":64,"dropout":0.05},
+        "Dense2":{"input":32,"activation":"silu"},
+        "output":{"activation":"linear"}
+    }
+}

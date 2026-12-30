@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Estimate two-dimensional transistor parameters from measured drain-current and gate-voltage curves.">
+  <title>Transistor parameter extraction</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [["\\(", "\\)"]] },
+      options: { skipHtmlTags: ["script", "noscript", "style", "textarea", "pre", "code"] }
+    };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #e7eef8;
+      --muted: #a7b7cc;
+      --hint: #91a5bf;
+      --line: #304158;
+      --panel: #121e2f;
+      --canvas: #09111e;
+      --input: #0c1726;
+      --accent: #77adf7;
+      --accent-dark: #9bc4ff;
+      --success: #72d6a0;
+      --error: #ff8c8c;
+      --warning: #ffd37a;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--canvas);
+      color: var(--ink);
+      font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    a { color: #a8cbff; }
+    .page { width: calc(100% - 40px); margin: 28px auto 64px; }
+    .eyebrow {
+      margin: 0 0 8px;
+      color: #9bc4ff;
+      font-size: .78rem;
+      font-weight: 750;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+    h1, h2, h3 { line-height: 1.2; }
+    h1 { margin: 0; font-size: clamp(2rem, 4vw, 3rem); letter-spacing: -.04em; }
+    h2 { margin: 0 0 14px; font-size: 1.25rem; }
+    h3 { margin: 0 0 8px; }
+    .intro { max-width: 1000px; margin: 12px 0 20px; color: var(--muted); }
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1.25fr) minmax(420px, 1fr);
+      grid-auto-rows: 1fr;
+      align-items: stretch;
+      gap: 18px;
+    }
+    .panel {
+      min-width: 0;
+      margin: 0 0 18px;
+      padding: clamp(18px, 2vw, 28px);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--panel);
+      box-shadow: 0 12px 32px rgb(0 0 0 / 18%);
+    }
+    .field-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    .field { min-width: 0; }
+    label { display: block; margin-bottom: 6px; font-weight: 700; }
+    .field-hint, .help, .muted { color: var(--muted); font-size: .9rem; }
+    .field-hint { display: block; min-height: 2.8em; margin-bottom: 8px; color: var(--hint); }
+    textarea {
+      display: block;
+      width: 100%;
+      min-height: 150px;
+      resize: vertical;
+      padding: 10px;
+      border: 1px solid #40536d;
+      border-radius: 8px;
+      color: var(--ink);
+      background: var(--input);
+      font: 15px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+    textarea::placeholder { color: #7388a3; opacity: 1; }
+    textarea:focus, button:focus-visible, a:focus-visible, input:focus-visible {
+      outline: 3px solid #7fb4ff;
+      outline-offset: 2px;
+    }
+    textarea[aria-invalid="true"] { border-color: var(--error); }
+    .note {
+      margin: 14px 0 0;
+      padding: 12px 14px;
+      border-left: 4px solid #edb647;
+      border-radius: 4px;
+      background: #302714;
+      color: #ffe1a3;
+    }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 22px; }
+    button, .button-link {
+      display: inline-flex;
+      min-height: 44px;
+      align-items: center;
+      justify-content: center;
+      padding: 9px 16px;
+      border: 1px solid var(--accent);
+      border-radius: 8px;
+      background: var(--accent);
+      color: #071426;
+      cursor: pointer;
+      font: inherit;
+      font-weight: 700;
+      text-decoration: none;
+    }
+    button:hover:not(:disabled), .button-link:hover { border-color: var(--accent-dark); background: var(--accent-dark); }
+    button:disabled { cursor: not-allowed; opacity: .48; }
+    .button-link.secondary {
+      border-color: var(--line);
+      background: var(--input);
+      color: var(--ink);
+    }
+    .button-link.secondary:hover { background: #1b2a3e; }
+    input[type="file"] { max-width: 100%; font: inherit; }
+    input[type="file"]::file-selector-button {
+      margin-right: 8px;
+      padding: 8px 10px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #1a2a40;
+      color: var(--ink);
+      cursor: pointer;
+    }
+    .status {
+      min-height: 1.6em;
+      margin: 16px 0 0;
+      font-weight: 650;
+    }
+    .status[data-kind="success"] { color: var(--success); }
+    .status[data-kind="error"] { color: var(--error); }
+    .status[data-kind="warning"] { color: var(--warning); }
+    .charts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+    .chart-card {
+      min-width: 0;
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: #0f1a2a;
+    }
+    .chart-card p { margin: 0 0 10px; color: var(--muted); font-size: .88rem; }
+    .chart-placeholder { min-height: 230px; display: grid; place-items: center; padding: 18px; text-align: center; color: var(--hint) !important; }
+    .chart-placeholder[hidden] { display: none; }
+    .chart-wrap { position: relative; height: min(34vh, 360px); min-height: 240px; }
+    .results-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .result-card {
+      padding: 15px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #0e1928;
+    }
+    .result-card h3 { font-size: .98rem; }
+    .result-value { margin: 5px 0 0; font-size: 1.25rem; font-weight: 750; overflow-wrap: anywhere; }
+    .result-unit { margin: 0; color: var(--muted); font-size: .9rem; }
+    .elapsed { margin: 18px 0 0; color: var(--muted); }
+    .performance { width: 100%; border-collapse: collapse; }
+    .performance th, .performance td {
+      padding: 11px 10px;
+      border-bottom: 1px solid var(--line);
+      text-align: left;
+      vertical-align: top;
+    }
+    .performance th { color: #c7d5e8; }
+    .performance th { font-size: .9rem; }
+    .performance td:first-child { font-weight: 650; }
+    .performance-wrap { overflow-x: auto; }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+    @media (max-width: 1150px) {
+      .workspace { grid-template-columns: minmax(0, 1fr); }
+      .chart-wrap { height: 300px; }
+    }
+    @media (max-width: 700px) {
+      .page { width: calc(100% - 24px); margin-top: 18px; }
+      .results-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .field-hint { min-height: 0; }
+      textarea { min-height: 120px; }
+      .chart-wrap { height: 260px; min-height: 220px; }
+      .performance th, .performance td { padding: 9px 7px; }
+    }
+    @media (max-width: 480px) {
+      .results-grid { grid-template-columns: 1fr; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header>
+      <p class="eyebrow">2D transistor analysis</p>
+      <h1>Transistor parameter extraction</h1>
+      <p class="intro">
+        Enter or upload drain-current curves to estimate eight device parameters.
+        Your curves are checked and previewed in this browser before you choose
+        <strong>Parameter extract</strong>. They are sent to the prediction service
+        only after you submit.
+      </p>
+    </header>
+
+    <div class="workspace">
+    <section class="panel" aria-labelledby="input-heading">
+      <h2 id="input-heading">1. Enter measured curves</h2>
+      <p class="help">
+        <strong>Vgs</strong> is the gate-to-source voltage (V), and <strong>Id</strong>
+        is the drain current (A). The <strong>0.1 V</strong> and <strong>1.0 V</strong>
+        labels are the drain-to-source bias (Vds) used when each curve was measured.
+        Enter corresponding points in order, separated by commas.
+      </p>
+      <p class="help">
+        Both Id curves are required. Each Vgs curve is optional; if left blank,
+        the default Vgs points are evenly spaced in ascending order from -6 V
+        to 50 V. If you provide Vgs, it must have the same number of points as
+        its Id curve, be sorted in ascending order, and align point-by-point
+        with Id.
+      </p>
+
+      <form id="curve-form" novalidate>
+        <div class="field-grid">
+          <div class="field">
+            <label for="vgs-01">Vgs at Vds = 0.1 V <span class="muted">(optional)</span></label>
+            <span class="field-hint" id="vgs-01-hint">Gate-voltage points (V), comma-separated</span>
+            <textarea id="vgs-01" name="vgs_0.1v" aria-describedby="vgs-01-hint" autocomplete="off" placeholder="-6, -2, 5, 30, 40, 50"></textarea>
+          </div>
+          <div class="field">
+            <label for="id-01">Id at Vds = 0.1 V <span aria-hidden="true">*</span></label>
+            <span class="field-hint" id="id-01-hint">Drain-current points (A), comma-separated; required</span>
+            <textarea id="id-01" name="id_0.1v" aria-describedby="id-01-hint" autocomplete="off" placeholder="0.01, 0.05, 0.1, 0.2, 0.6, 0.85" required></textarea>
+          </div>
+          <div class="field">
+            <label for="vgs-10">Vgs at Vds = 1.0 V <span class="muted">(optional)</span></label>
+            <span class="field-hint" id="vgs-10-hint">Gate-voltage points (V), comma-separated</span>
+            <textarea id="vgs-10" name="vgs_1.0v" aria-describedby="vgs-10-hint" autocomplete="off" placeholder="-6, -2, 5, 30, 40, 50"></textarea>
+          </div>
+          <div class="field">
+            <label for="id-10">Id at Vds = 1.0 V <span aria-hidden="true">*</span></label>
+            <span class="field-hint" id="id-10-hint">Drain-current points (A), comma-separated; required</span>
+            <textarea id="id-10" name="id_1.0v" aria-describedby="id-10-hint" autocomplete="off" placeholder="0.01, 0.05, 0.1, 0.2, 0.6, 0.85" required></textarea>
+          </div>
+        </div>
+
+        <p class="note">
+          For reliable predictions, Id measurements MUST be taken at strictly
+          evenly spaced Vgs values. Unevenly sampled Id curves can cause much
+          larger prediction errors. Keep each Id point aligned with the
+          Vgs value at which it was measured. Sparse curves can also reduce
+          accuracy.
+        </p>
+        <p id="range-warning" class="note" hidden>
+          Vgs values outside -6 V to 50 V are allowed, but the prediction may
+          not be reliable.
+        </p>
+        <p id="default-grid-warning" class="note" hidden>
+          For each Vgs field left blank, evenly spaced points in ascending order
+          from -6 V to 50 V are assumed.
+        </p>
+
+        <div class="toolbar">
+          <button id="submit-button" type="submit" disabled>Parameter extract</button>
+          <label for="template-upload">Upload a curve template</label>
+          <input id="template-upload" type="file" accept=".json,application/json">
+        </div>
+        <p class="help">
+          Download a blank JSON template:
+          <a href="/personal-website/template.json" download="template.json">all four curves</a>
+          ·
+          <a href="/personal-website/template_essential_only.json" download="template_essential_only.json">Id curves only</a>
+        </p>
+        <p id="form-status" class="status" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+
+    <section id="preview-section" class="panel" aria-labelledby="preview-heading">
+      <h2 id="preview-heading">2. Curve preview</h2>
+      <p class="help">Each graph shows Id against its measured Vgs at the labeled Vds bias. Preview is available when that Vgs curve is provided.</p>
+      <div class="charts">
+        <article id="chart-card-01" class="chart-card">
+          <h3>Vds = 0.1 V</h3>
+          <p>Drain current (Id) versus gate-to-source voltage (Vgs)</p>
+          <p id="chart-placeholder-01" class="chart-placeholder">Enter a valid Vgs curve at Vds = 0.1 V to preview it here.</p>
+          <div id="chart-wrap-01" class="chart-wrap" hidden><canvas id="chart-01" role="img" aria-label="Id versus Vgs graph for Vds 0.1 volts"></canvas></div>
+        </article>
+        <article id="chart-card-10" class="chart-card">
+          <h3>Vds = 1.0 V</h3>
+          <p>Drain current (Id) versus gate-to-source voltage (Vgs)</p>
+          <p id="chart-placeholder-10" class="chart-placeholder">Enter a valid Vgs curve at Vds = 1.0 V to preview it here.</p>
+          <div id="chart-wrap-10" class="chart-wrap" hidden><canvas id="chart-10" role="img" aria-label="Id versus Vgs graph for Vds 1.0 volts"></canvas></div>
+        </article>
+      </div>
+    </section>
+    </div>
+
+    <section id="result-section" class="panel" aria-labelledby="result-heading" hidden>
+      <h2 id="result-heading">3. Predicted parameters</h2>
+      <div id="results-grid" class="results-grid"></div>
+      <p id="elapsed-time" class="elapsed"></p>
+    </section>
+
+    <section class="panel" aria-labelledby="performance-heading">
+      <h2 id="performance-heading">Model performance</h2>
+      <p class="help">
+        Median absolute error and standard deviation of error measured during
+        model evaluation. These are evaluation-set statistics, not guarantees
+        for an individual device.
+      </p>
+      <div class="performance-wrap">
+        <table class="performance">
+          <thead><tr><th scope="col">Parameter</th><th scope="col">Median absolute error</th><th scope="col">Error standard deviation</th></tr></thead>
+          <tbody>
+            <tr><td>Mobility</td><td>0.341 \(\mathrm{cm^2\,V^{-1}\,s^{-1}}\)</td><td>0.956 \(\mathrm{cm^2\,V^{-1}\,s^{-1}}\)</td></tr>
+            <tr><td>Schottky barrier height</td><td>9.030 meV</td><td>26.842 meV</td></tr>
+            <tr><td>Effective density of states</td><td>0.036 \(\times 10^{13}\,\mathrm{cm^{-2}}\)</td><td>0.088 \(\times 10^{13}\,\mathrm{cm^{-2}}\)</td></tr>
+            <tr><td>Peak donor density</td><td>0.143 \(\times 10^{13}\,\mathrm{cm^{-2}\,eV^{-1}}\)</td><td>0.273 \(\times 10^{13}\,\mathrm{cm^{-2}\,eV^{-1}}\)</td></tr>
+            <tr><td>Donor energy mid</td><td>7.908 meV</td><td>15.273 meV</td></tr>
+            <tr><td>Donor energy width</td><td>13.450 meV</td><td>24.940 meV</td></tr>
+            <tr><td>Peak acceptor band-tail density</td><td>0.257 \(\times 10^{13}\,\mathrm{cm^{-2}\,eV^{-1}}\)</td><td>0.507 \(\times 10^{13}\,\mathrm{cm^{-2}\,eV^{-1}}\)</td></tr>
+            <tr><td>Acceptor band-tail energy width</td><td>24.723 meV</td><td>45.659 meV</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const PROXY_URL = "/side-project/transistor-predict-proxy";
+      const REQUEST_TIMEOUT_MS = 20000;
+      const VOLTAGE_MIN = -6;
+      const VOLTAGE_MAX = 50;
+      const form = document.getElementById("curve-form");
+      const submitButton = document.getElementById("submit-button");
+      const status = document.getElementById("form-status");
+      const upload = document.getElementById("template-upload");
+      const resultSection = document.getElementById("result-section");
+      const resultGrid = document.getElementById("results-grid");
+      const elapsedTime = document.getElementById("elapsed-time");
+      const defaultGridWarning = document.getElementById("default-grid-warning");
+      const rangeWarning = document.getElementById("range-warning");
+      const fields = {
+        vgs01: document.getElementById("vgs-01"),
+        id01: document.getElementById("id-01"),
+        vgs10: document.getElementById("vgs-10"),
+        id10: document.getElementById("id-10")
+      };
+      const labels = {
+        mobility: { name: "Mobility", unit: "\\(\\mathrm{cm^2\\,V^{-1}\\,s^{-1}}\\)", scale: 1, offset: 0 },
+        chi0: { name: "Schottky barrier height", unit: "\\(\\mathrm{meV}\\)", scale: 1000, offset: -4.5 },
+        DOSpeak: { name: "Effective density of states", unit: "\\(\\times 10^{13}\\,\\mathrm{cm^{-2}}\\)", scale: 6e-21, offset: 0 },
+        DonorConc: { name: "Peak donor density", unit: "\\(\\times 10^{13}\\,\\mathrm{cm^{-2}\\,eV^{-1}}\\)", scale: 1e-13, offset: 0 },
+        DonorEmid: { name: "Donor energy mid below conduction-band edge", unit: "\\(\\mathrm{meV}\\)", scale: 1000, offset: 0 },
+        DonorEsig: { name: "Donor energy width", unit: "\\(\\mathrm{meV}\\)", scale: 1000, offset: 0 },
+        bandtailconc: { name: "Peak acceptor band-tail density", unit: "\\(\\times 10^{13}\\,\\mathrm{cm^{-2}\\,eV^{-1}}\\)", scale: 6e-21, offset: 0 },
+        bandtailwidth: { name: "Acceptor band-tail energy width", unit: "\\(\\mathrm{meV}\\)", scale: 1000, offset: 0 }
+      };
+      const charts = { vgs01: null, vgs10: null };
+      let isBusy = false;
+
+      function setStatus(message, kind = "") {
+        status.textContent = message;
+        status.dataset.kind = kind;
+      }
+
+      function parseCurve(field, name, optional = false) {
+        const raw = field.value.trim();
+        field.setAttribute("aria-invalid", "false");
+        if (raw === "" && optional) return { values: null, error: null };
+        if (raw === "") {
+          return { values: null, error: `${name} is required.` };
+        }
+
+        const tokens = raw.split(",");
+        const values = [];
+        for (let index = 0; index < tokens.length; index += 1) {
+          const token = tokens[index].trim();
+          if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(token)) {
+            return { values: null, error: `${name}, point ${index + 1}: enter a number; separate points with commas.` };
+          }
+          const value = Number(token);
+          if (!Number.isFinite(value)) {
+            return { values: null, error: `${name}, point ${index + 1}: the value must be finite.` };
+          }
+          values.push(value);
+        }
+        return { values, error: null };
+      }
+
+      function inspectCurves() {
+        const parsed = {
+          vgs01: parseCurve(fields.vgs01, "Vgs at Vds = 0.1 V", true),
+          id01: parseCurve(fields.id01, "Id at Vds = 0.1 V"),
+          vgs10: parseCurve(fields.vgs10, "Vgs at Vds = 1.0 V", true),
+          id10: parseCurve(fields.id10, "Id at Vds = 1.0 V")
+        };
+        const errors = [];
+        const warnings = [];
+        for (const [key, item] of Object.entries(parsed)) {
+          if (item.error) {
+            fields[key].setAttribute("aria-invalid", "true");
+            errors.push(item.error);
+          }
+        }
+
+        for (const [vgsKey, idKey, bias] of [
+          ["vgs01", "id01", "0.1 V"],
+          ["vgs10", "id10", "1.0 V"]
+        ]) {
+          const voltage = parsed[vgsKey].values;
+          const current = parsed[idKey].values;
+          if (!voltage) continue;
+          if (current && voltage.length !== current.length) {
+            fields[vgsKey].setAttribute("aria-invalid", "true");
+            fields[idKey].setAttribute("aria-invalid", "true");
+            errors.push(`Vgs and Id at Vds = ${bias} must have the same number of points.`);
+          }
+          if (voltage.some((value) => value < VOLTAGE_MIN || value > VOLTAGE_MAX)) {
+            warnings.push(
+              `Vgs at Vds = ${bias} includes values outside ${VOLTAGE_MIN} V to ${VOLTAGE_MAX} V; the prediction may not be reliable.`
+            );
+          }
+          if (voltage.some((value, index) => index > 0 && value <= voltage[index - 1])) {
+            fields[vgsKey].setAttribute("aria-invalid", "true");
+            errors.push(`Vgs at Vds = ${bias} must be strictly increasing.`);
+          }
+        }
+        const usesDefaultGrid = !parsed.vgs01.values || !parsed.vgs10.values;
+        return {
+          parsed,
+          errors,
+          warnings: [...new Set(warnings)],
+          usesDefaultGrid,
+          valid: errors.length === 0
+        };
+      }
+
+      function setChartsVisible(show01, show10) {
+        document.getElementById("chart-wrap-01").hidden = !show01;
+        document.getElementById("chart-wrap-10").hidden = !show10;
+        document.getElementById("chart-placeholder-01").hidden = show01;
+        document.getElementById("chart-placeholder-10").hidden = show10;
+      }
+
+      function drawChart(key, canvasId, voltage, current, color) {
+        if (!window.Chart) return false;
+        if (charts[key]) charts[key].destroy();
+        charts[key] = new Chart(document.getElementById(canvasId), {
+          type: "scatter",
+          data: {
+            datasets: [{
+              label: "Measured Id",
+              data: voltage.map((x, index) => ({ x, y: current[index] })),
+              borderColor: color,
+              backgroundColor: color,
+              pointBackgroundColor: color,
+              showLine: true,
+              borderWidth: 2,
+              pointRadius: 3,
+              pointHoverRadius: 5,
+              tension: 0
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: "nearest", intersect: false },
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  label: (context) => `Vgs: ${context.parsed.x} V, Id: ${context.parsed.y} A`
+                }
+              }
+            },
+            scales: {
+              x: {
+                type: "linear",
+                title: { display: true, text: "Gate-to-source voltage, Vgs (V)", color: "#a7b7cc" },
+                ticks: { color: "#a7b7cc" },
+                grid: { color: "rgba(167, 183, 204, 0.14)" }
+              },
+              y: {
+                title: { display: true, text: "Drain current, Id (A)", color: "#a7b7cc" },
+                ticks: { color: "#a7b7cc", callback: (value) => Number(value).toPrecision(3) },
+                grid: { color: "rgba(167, 183, 204, 0.14)" }
+              }
+            }
+          }
+        });
+        return true;
+      }
+
+      function updatePreview(validation) {
+        if (!validation.valid) {
+          setChartsVisible(false, false);
+          return;
+        }
+        const { parsed } = validation;
+        const show01 = Boolean(parsed.vgs01.values);
+        const show10 = Boolean(parsed.vgs10.values);
+        setChartsVisible(show01, show10);
+        if (show01) drawChart("vgs01", "chart-01", parsed.vgs01.values, parsed.id01.values, "#70adff");
+        if (show10) drawChart("vgs10", "chart-10", parsed.vgs10.values, parsed.id10.values, "#ffab70");
+      }
+
+      function buildPayload(parsed) {
+        const payload = {
+          "id_0.1v": parsed.id01.values,
+          "id_1.0v": parsed.id10.values
+        };
+        if (parsed.vgs01.values) payload["vgs_0.1v"] = parsed.vgs01.values;
+        if (parsed.vgs10.values) payload["vgs_1.0v"] = parsed.vgs10.values;
+        return payload;
+      }
+
+      function updateValidation() {
+        const validation = inspectCurves();
+        submitButton.disabled = isBusy || !validation.valid;
+        updatePreview(validation);
+        defaultGridWarning.hidden = !validation.valid || !validation.usesDefaultGrid;
+        rangeWarning.hidden = !validation.valid || validation.warnings.length === 0;
+        if (validation.valid) {
+          const messages = ["Curves are valid."];
+          if (validation.usesDefaultGrid) {
+            messages.push("Any missing Vgs uses the evenly spaced ascending default curve.");
+          }
+          messages.push(...validation.warnings);
+          setStatus(messages.join(" "), validation.warnings.length ? "warning" : "success");
+        } else {
+          defaultGridWarning.hidden = true;
+          rangeWarning.hidden = true;
+          setStatus(validation.errors.join(" "), "error");
+        }
+        return validation;
+      }
+
+      function parseJsonText(text, label) {
+        try {
+          return JSON.parse(text);
+        } catch {
+          throw new Error(`${label} did not return valid JSON.`);
+        }
+      }
+
+      function getErrorMessage(value, fallback) {
+        if (typeof value === "string") {
+          try {
+            return getErrorMessage(JSON.parse(value), value);
+          } catch {
+            return value || fallback;
+          }
+        }
+        if (value && typeof value === "object") {
+          if (typeof value.message === "string") return value.message;
+          if (typeof value.error === "string") return value.error;
+          if (value.body !== undefined) return getErrorMessage(value.body, fallback);
+        }
+        return fallback;
+      }
+
+      function extractPredictions(value, httpStatus) {
+        let result = value;
+        for (let depth = 0; depth < 4; depth += 1) {
+          if (typeof result === "string") {
+            result = parseJsonText(result, "Prediction service");
+          }
+          if (!result || typeof result !== "object") break;
+          if (result.statusCode !== undefined) {
+            const statusCode = Number(result.statusCode);
+            if (!Number.isFinite(statusCode) || statusCode < 200 || statusCode >= 300) {
+              throw new Error(getErrorMessage(result.body ?? result, `Prediction failed (status ${result.statusCode}).`));
+            }
+            if (result.body === undefined) break;
+            result = result.body;
+            continue;
+          }
+          break;
+        }
+
+        if (!httpStatus.ok) {
+          throw new Error(getErrorMessage(result, `Prediction service returned HTTP ${httpStatus.status}.`));
+        }
+        if (result && typeof result === "object" && result.error) {
+          throw new Error(getErrorMessage(result, "Prediction failed."));
+        }
+        const predictions = result && result.predictions;
+        if (!predictions || typeof predictions !== "object") {
+          throw new Error("The response did not contain a predictions object.");
+        }
+        for (const key of Object.keys(labels)) {
+          if (typeof predictions[key] !== "number" || !Number.isFinite(predictions[key])) {
+            throw new Error(`The response is missing a valid ${labels[key].name} prediction.`);
+          }
+        }
+        return predictions;
+      }
+
+      function displayPredictions(predictions) {
+        resultGrid.replaceChildren();
+        for (const [key, description] of Object.entries(labels)) {
+          const card = document.createElement("article");
+          card.className = "result-card";
+          const title = document.createElement("h3");
+          title.textContent = description.name;
+          const value = document.createElement("p");
+          value.className = "result-value";
+          value.textContent = new Intl.NumberFormat(undefined, {
+            maximumSignificantDigits: 6
+          }).format((predictions[key] + description.offset) * description.scale);
+          const unit = document.createElement("p");
+          unit.className = "result-unit";
+          unit.innerHTML = description.unit;
+          card.append(title, value, unit);
+          resultGrid.append(card);
+        }
+        resultSection.hidden = false;
+        if (window.MathJax?.typesetPromise) window.MathJax.typesetPromise([resultGrid]);
+      }
+
+      for (const field of Object.values(fields)) {
+        field.addEventListener("input", updateValidation);
+      }
+
+      upload.addEventListener("change", async () => {
+        const file = upload.files && upload.files[0];
+        if (!file) return;
+        try {
+          const template = parseJsonText(await file.text(), "The uploaded file");
+          if (!template || Array.isArray(template) || typeof template !== "object") {
+            throw new Error("The uploaded JSON must be an object containing curve arrays.");
+          }
+          const keys = ["vgs_0.1v", "id_0.1v", "vgs_1.0v", "id_1.0v"];
+          for (const key of keys) {
+            if (template[key] !== undefined && !Array.isArray(template[key])) {
+              throw new Error(`${key} must be a JSON array.`);
+            }
+          }
+          fields.vgs01.value = (template["vgs_0.1v"] || []).join(", ");
+          fields.id01.value = (template["id_0.1v"] || []).join(", ");
+          fields.vgs10.value = (template["vgs_1.0v"] || []).join(", ");
+          fields.id10.value = (template["id_1.0v"] || []).join(", ");
+          resultSection.hidden = true;
+          const validation = updateValidation();
+          if (!validation.valid) {
+            setStatus(`Template loaded; fix these issues before submitting: ${validation.errors.join(" ")}`, "error");
+          } else {
+            const messages = ["Template loaded. Curves are valid and ready for review."];
+            if (validation.usesDefaultGrid) {
+              messages.push("Any missing Vgs uses the evenly spaced ascending default curve.");
+            }
+            messages.push(...validation.warnings);
+            setStatus(messages.join(" "), validation.warnings.length ? "warning" : "success");
+          }
+        } catch (error) {
+          setStatus(error instanceof Error ? error.message : "Could not read the selected JSON file.", "error");
+        } finally {
+          upload.value = "";
+        }
+      });
+
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (isBusy) return;
+        const validation = updateValidation();
+        if (!validation.valid) {
+          setStatus(validation.errors.join(" "), "error");
+          return;
+        }
+
+        const payload = buildPayload(validation.parsed);
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+        const start = performance.now();
+        isBusy = true;
+        submitButton.disabled = true;
+        for (const field of Object.values(fields)) field.disabled = true;
+        upload.disabled = true;
+        setStatus("Sending your curves securely for parameter extraction…", "warning");
+        resultSection.hidden = true;
+
+        try {
+          const response = await fetch(PROXY_URL, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Accept": "application/json"
+            },
+            body: JSON.stringify(payload),
+            signal: controller.signal
+          });
+          const responseText = await response.text();
+          let responseValue;
+          try {
+            responseValue = JSON.parse(responseText);
+          } catch {
+            if (!response.ok) {
+              throw new Error(
+                `Prediction service returned HTTP ${response.status}: ${responseText.slice(0, 240)}`
+              );
+            }
+            throw new Error("Prediction service did not return valid JSON.");
+          }
+          const predictions = extractPredictions(responseValue, response);
+          const elapsed = (performance.now() - start) / 1000;
+          displayPredictions(predictions);
+          elapsedTime.textContent = `Request completed in ${elapsed.toFixed(2)} seconds.`;
+          setStatus("Prediction complete. Review the estimates and model-performance summary below.", "success");
+          resultSection.scrollIntoView({ behavior: "smooth", block: "start" });
+        } catch (error) {
+          const elapsed = (performance.now() - start) / 1000;
+          if (error && error.name === "AbortError") {
+            setStatus(
+              `The request exceeded 20 seconds and was stopped (${elapsed.toFixed(2)} seconds elapsed). Please try again later.`,
+              "error"
+            );
+          } else {
+            const message = error instanceof Error
+              ? error.message
+              : "The request failed.";
+            setStatus(
+              `Could not get a prediction (${elapsed.toFixed(2)} seconds): ${message}`,
+              "error"
+            );
+          }
+        } finally {
+          window.clearTimeout(timer);
+          isBusy = false;
+          for (const field of Object.values(fields)) field.disabled = false;
+          upload.disabled = false;
+          submitButton.disabled = !inspectCurves().valid;
+        }
+      });
+
+      if (window.MathJax?.typesetPromise) {
+        window.MathJax.typesetPromise();
+      }
+      updateValidation();
+    })();
+  </script>
+</body>
+</html>

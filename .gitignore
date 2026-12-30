@@ -1,0 +1,5 @@
+.venv/
+models/
+scaler/
+old/
+__pycache__/

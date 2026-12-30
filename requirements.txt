@@ -1,0 +1,7 @@
+tensorflow-cpu==2.10.0
+tensorflow-directml-plugin==0.4.0.dev230202
+numpy>=1.23,<2.0
+pandas>=2.1
+scikit-learn>=1.4
+joblib>=1.2
+pyarrow>=12.0
