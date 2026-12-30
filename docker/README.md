@@ -39,11 +39,11 @@ This directory contains the CPU-only inference runtime for `student_distilled.on
 ```
 - The current arrays do not need to contain exactly 40 samples. `src/curve_transform.py` resamples arrays when no matching voltage array is supplied and interpolates arrays onto the target voltage grid when a voltage array is supplied.
 - Very short arrays provide less information and may reduce prediction accuracy.
-- Provided \(V_{gs}\) and Id arrays must have equal lengths and contain finite numeric values. Negative Id samples are clamped to zero, matching the training preprocessing.
-- \(V_{gs}\) samples may be in any order and may fall outside `-6V` to `50V`. Before interpolation, the handler sorts \(V_{gs}\) and reorders the paired Id samples. Target points beyond the supplied \(V_{gs}\) range use the nearest endpoint current.
-- For reliable predictions, measure Id at evenly spaced \(V_{gs}\) values and keep every Id sample aligned with its measured \(V_{gs}\). The handler does not verify measurement spacing or physical alignment.
+- Provided $V_{gs}$ and $I_d$ arrays must have equal lengths and contain finite numeric values. Negative $I_d$ samples are clamped to zero, matching the training preprocessing.
+- $V_{gs}$ samples may be in any order and may fall outside `-6V` to `50V`. Before interpolation, the handler sorts $V_{gs}$ and reorders the paired $I_d$ samples. Target points beyond the supplied $V_{gs}$ range use the nearest endpoint current.
+- For reliable predictions, measure $I_d$ at evenly spaced $V_{gs}$ values and keep every $I_d$ sample aligned with its measured $V_{gs}$. The handler does not verify measurement spacing or physical alignment.
 
-> [**WARNING**] If voltage arrays are omitted, the current arrays are interpreted on the default evenly spaced grid. Supplying currents measured on a different grid without supplying the corresponding \(V_{gs}\) values can produce a large prediction error.
+> [**WARNING**] If voltage arrays are omitted, the current arrays are interpreted on the default evenly spaced grid. Supplying currents measured on a different grid without supplying the corresponding $V_{gs}$ values can produce a large prediction error.
 
 ## Response (If success)
 - Successful responses contain the eight predictions in physical label units (format):

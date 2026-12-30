@@ -32,7 +32,7 @@ python inference_test.py
 ```
 
 ## Scripts for model training and compression
-- `codes/process.py` reads each device folder in `data/raw/` (the raw dataset is not included; use the source linked below to obtain it), sorts and deduplicates gate-voltage samples, clamps negative numerical current noise to zero, interpolates both drain currents onto `data/default_voltage_curve.npy`, and calculates four signals at each drain bias: \(I_{d}\), \(\log_{10}I_{d}\), \(\tfrac{dI_{d}}{dV_{gs}}\), and \(\tfrac{d\log_{10}I_{d}}{dV_{gs}}\). Each signal has 40 points, producing an `(N, 40, 8)` input tensor. The logarithm uses a `1e-15` current floor; derivatives use the physical \(V_{gs}\) grid.
+- `codes/process.py` reads each device folder in `data/raw/` (the raw dataset is not included; use the source linked below to obtain it), sorts and deduplicates gate-voltage samples, clamps negative numerical current noise to zero, interpolates both drain currents onto `data/default_voltage_curve.npy`, and calculates four signals at each drain bias: $I_d$, $\log_{10} I_d$, $\frac{dI_d}{dV_{gs}}$, and $\frac{d\log_{10} I_d}{dV_{gs}}$. Each signal has 40 points, producing an `(N, 40, 8)` input tensor. The logarithm uses a `1e-15` current floor; derivatives use the physical $V_{gs}$ grid.
 
 - The cleaned table is written to `data/processed.parquet`. Its eight parameter columns are min-max scaled to `[-1, 1]`; `DOSpeak`, `DonorConc`, and `bandtailconc` are log10-transformed before scaling. The fitted per-label scalers are saved as `scaler/<label>.joblib`. To recover physical label values, use `src.label_transform.inverse_transform_labels` (or `inverse_transform` for one label). The input curves remain in their physical feature units in Parquet; training fits an input standardizer on the training split and saves it as `models/input_scaler.joblib`.
 
@@ -86,14 +86,14 @@ Performance
 
 | Parameter | Median abs error | Std dev of error |
 | --- | --- | --- |
-| Mobility (\(\mathrm{cm^2\,V^{-1}\,s^{-1}}\)) | 0.206 | 0.657 |
-| Schottky barrier height \((meV)\) | 6.276 | 19.942 |
-| Effective density of states (\(\times 10^{13}\,\mathrm{cm^{-2}}\)) | 0.020 | 0.057 |
-| Peak donor density (\(\times 10^{13}\,\mathrm{cm^{-2}\,eV^{-1}}\)) | 0.080 | 0.184 |
-| Donor energy mid (\(meV\) below conduction band edge) | 4.113 | 9.718 |
-| Donor energy width \((meV)\) | 7.859 | 19.563 |
-| Peak acceptor band tail density (\(\times 10^{13}\,\mathrm{cm^{-2}\,eV^{-1}}\)) | 0.158 | 0.354 |
-| Acceptor band tail energy width \((meV)\) | 13.447 | 36.290 |
+| Mobility ($cm^2 V^{-1} s^{-1}$) | 0.206 | 0.657 |
+| Schottky barrier height ($meV$) | 6.276 | 19.942 |
+| Effective density of states ($\times 10^{13}\,cm^{-2}$) | 0.020 | 0.057 |
+| Peak donor density ($\times 10^{13}\,cm^{-2} eV^{-1}$) | 0.080 | 0.184 |
+| Donor energy mid ($meV$ below conduction band edge) | 4.113 | 9.718 |
+| Donor energy width ($meV$) | 7.859 | 19.563 |
+| Peak acceptor band tail density ($\times 10^{13}\,cm^{-2} eV^{-1}$) | 0.158 | 0.354 |
+| Acceptor band tail energy width ($meV$) | 13.447 | 36.290 |
 
 > Model size: **25.3MB** (In .keras)
 
@@ -142,14 +142,14 @@ Performance
 
 | Parameter | Median abs error | Std dev of error |
 | --- | --- | --- |
-| Mobility (\(\mathrm{cm^2\,V^{-1}\,s^{-1}}\)) | 0.341 | 0.956 |
-| Schottky barrier height \((meV)\) | 9.030 | 26.842 |
-| Effective density of states (\(\times 10^{13}\,\mathrm{cm^{-2}}\)) | 0.036 | 0.088 |
-| Peak donor density (\(\times 10^{13}\,\mathrm{cm^{-2}\,eV^{-1}}\)) | 0.143 | 0.273 |
-| Donor energy mid (\(meV\) below conduction band edge) | 7.908 | 15.273 |
-| Donor energy width \((meV)\) | 13.450 | 24.940 |
-| Peak acceptor band tail density (\(\times 10^{13}\,\mathrm{cm^{-2}\,eV^{-1}}\)) | 0.257 | 0.507 |
-| Acceptor band tail energy width \((meV)\) | 24.723 | 45.659 |
+| Mobility ($cm^2 V^{-1} s^{-1}$) | 0.341 | 0.956 |
+| Schottky barrier height ($meV$) | 9.030 | 26.842 |
+| Effective density of states ($\times 10^{13}\,cm^{-2}$) | 0.036 | 0.088 |
+| Peak donor density ($\times 10^{13}\,cm^{-2} eV^{-1}$) | 0.143 | 0.273 |
+| Donor energy mid ($meV$ below conduction band edge) | 7.908 | 15.273 |
+| Donor energy width ($meV$) | 13.450 | 24.940 |
+| Peak acceptor band tail density ($\times 10^{13}\,cm^{-2} eV^{-1}$) | 0.257 | 0.507 |
+| Acceptor band tail energy width ($meV$) | 24.723 | 45.659 |
 
 > Model size: **599KB** (In .keras)
 
@@ -160,7 +160,7 @@ Performance
 ## Front-end
 - Please refer to `website_part/`.
 - After building the container image, push it to AWS ECR and deploy it as an AWS Lambda container.
-- `website_part/transistor.html` sends \(I_{d}\) and \(V_{gs}\) curves at drain-to-source biases \(V_{ds}=0.1\,V\) and \(V_{ds}=1.0\,V\).
+- `website_part/transistor.html` sends $I_d$ and $V_{gs}$ curves at drain-to-source biases $V_{ds}=0.1\,V$ and $V_{ds}=1.0\,V$.
 - After local validation, the browser sends the payload through a Cloudflare-protected proxy to AWS API Gateway, which routes the request to Lambda.
 - The Cloudflare and AWS configuration is not included because it is shared with other projects.
 
